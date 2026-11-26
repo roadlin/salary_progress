@@ -151,11 +151,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if popoverPrivacy.autoTriggered != triggered { popoverPrivacy.autoTriggered = triggered }
     }
 
+    /// on = 截图 / 录屏 / 共享屏幕时隐藏；off = 正常出现在截图里
     private func applyCaptureProtection(_ on: Bool) {
         let type: NSWindow.SharingType = on ? .none : .readOnly
-        panel?.sharingType = type
-        settingsWindow?.sharingType = type
-        dropdown?.sharingType = type
+        for w in [panel, settingsWindow, dropdown].compactMap({ $0 }) {
+            w.sharingType = type
+            if w.isVisible { w.orderFrontRegardless() }   // 让窗口服务器立即应用新设置
+        }
     }
 
     private func shouldReveal(hovering: Bool) -> Bool {
@@ -423,6 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(withTitle: "紧凑模式", action: #selector(toggleCompact), keyEquivalent: "").tag = 2
         m.addItem(withTitle: "重置悬浮窗位置", action: #selector(moveToDefaultPosition), keyEquivalent: "")
         m.addItem(withTitle: "老板键隐藏（⌃⌥H）", action: #selector(bossKey), keyEquivalent: "").tag = 3
+        m.addItem(withTitle: "截图 / 录屏时隐藏窗口", action: #selector(toggleHideFromCapture), keyEquivalent: "").tag = 5
         m.addItem(.separator())
         let header = m.addItem(withTitle: "显示方式", action: nil, keyEquivalent: "")
         header.isEnabled = false
@@ -451,6 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.item(withTag: 2)?.state = store.compact ? .on : .off
         menu.item(withTag: 3)?.state = privacy.panic ? .on : .off
         menu.item(withTag: 4)?.state = store.menuBarText == 1 ? .on : .off
+        menu.item(withTag: 5)?.state = store.hideFromCapture ? .on : .off
         for mode in PrivacyMode.allCases {
             menu.item(withTag: 100 + mode.rawValue)?.state = store.privacyMode == mode.rawValue ? .on : .off
         }
@@ -462,6 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func selectPrivacyMode(_ sender: NSMenuItem) { store.privacyMode = sender.tag - 100 }
     @objc func selectMenuBarStyle(_ sender: NSMenuItem) { store.menuBarStyle = sender.tag - 200 }
     @objc func toggleCountdownText() { store.menuBarText = store.menuBarText == 1 ? 0 : 1 }
+    @objc func toggleHideFromCapture() { store.hideFromCapture.toggle() }
 
     @objc func togglePanel() {
         store.showPanel.toggle()

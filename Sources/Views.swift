@@ -365,7 +365,13 @@ struct SettingsView: View {
                 .disabled(store.privacyMode == PrivacyMode.plain.rawValue)
                 Toggle("投屏 / 镜像显示时自动隐藏金额", isOn: $store.autoPrivacyMirroring)
                 Toggle("连接任意外接显示器时自动隐藏金额", isOn: $store.autoPrivacyExternal)
-                Toggle("截图 / 录屏 / 共享屏幕时不显示悬浮窗", isOn: $store.hideFromCapture)
+                Toggle(isOn: $store.hideFromCapture) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("截图 / 录屏 / 共享屏幕时隐藏窗口")
+                        Text(store.hideFromCapture ? "当前：截图里看不到悬浮窗和面板" : "当前：截图里会正常显示悬浮窗（请注意金额是否可见）")
+                            .font(.caption).foregroundStyle(store.hideFromCapture ? Color.secondary : Color.orange)
+                    }
+                }
                 LabeledContent("老板键", value: "⌃ ⌥ H  一键隐藏 / 显示悬浮窗")
             } header: {
                 Text("隐私")
