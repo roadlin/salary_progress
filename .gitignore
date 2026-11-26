@@ -1,0 +1,12 @@
+# 构建产物
+build/
+dist/
+*.zip
+
+# macOS
+.DS_Store
+
+# Xcode / SwiftPM（如果以后用到）
+.build/
+*.xcodeproj/xcuserdata/
+DerivedData/
