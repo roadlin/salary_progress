@@ -21,6 +21,11 @@ done
 lipo -create build/obj/SalaryProgress-arm64 build/obj/SalaryProgress-x86_64 -output "$BIN"
 
 cp Info.plist "$APP/Contents/Info.plist"
+# 写入版本信息，供「检查更新」对比 GitHub 最新提交、以及一键更新时找到源码目录
+PLIST="$APP/Contents/Info.plist"
+plutil -insert SPGitCommit -string "$(git rev-parse HEAD 2>/dev/null || echo '')" "$PLIST"
+plutil -insert SPSourceDir -string "$(pwd)" "$PLIST"
+plutil -insert SPBuildDate -string "$(date '+%Y-%m-%d %H:%M')" "$PLIST"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
 echo "✅ 构建完成: $(pwd)/$APP ($(lipo -archs "$BIN"))"

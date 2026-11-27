@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import Carbon
+import ServiceManagement
 
 /// 支持拖动、双击、右键菜单和悬停检测的 HostingView
 final class DraggableHostingView<Content: View>: NSHostingView<Content> {
@@ -47,38 +48,6 @@ final class DraggableHostingView<Content: View>: NSHostingView<Content> {
     }
 }
 
-/// 菜单栏迷你进度条（模板图，自动适配深色 / 浅色菜单栏）
-enum MenuBarIcon {
-    static func bar(progress: Double, working: Bool, beat: Bool) -> NSImage {
-        let w: CGFloat = 30, h: CGFloat = 16, bh: CGFloat = 6
-        let img = NSImage(size: NSSize(width: w + 6, height: h), flipped: false) { _ in
-            let y = (h - bh) / 2
-            NSColor.black.withAlphaComponent(0.3).setFill()
-            NSBezierPath(roundedRect: NSRect(x: 0, y: y, width: w, height: bh), xRadius: bh / 2, yRadius: bh / 2).fill()
-            let p = CGFloat(min(max(progress, 0), 1))
-            if p > 0 {
-                NSColor.black.setFill()
-                NSBezierPath(roundedRect: NSRect(x: 0, y: y, width: max(bh, w * p), height: bh),
-                             xRadius: bh / 2, yRadius: bh / 2).fill()
-            }
-            if working {
-                // 每秒明暗交替的小圆点：不含数字也能感受到“按秒在赚”
-                NSColor.black.withAlphaComponent(beat ? 1 : 0.25).setFill()
-                NSBezierPath(ovalIn: NSRect(x: w + 2.5, y: h / 2 - 1.75, width: 3.5, height: 3.5)).fill()
-            }
-            return true
-        }
-        img.isTemplate = true
-        return img
-    }
-
-    static let plain: NSImage = {
-        let img = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "工作进度") ?? NSImage()
-        img.isTemplate = true
-        return img
-    }()
-}
-
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let store = SalaryStore.shared
     let ticker = Ticker()
@@ -93,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var dropdownHosting: NSHostingView<AnyView>!
     var outsideClickMonitor: Any?
     var settingsWindow: NSWindow?
+    let settingsState = SettingsState()
+    lazy var updater = Updater(store: store)
     var hotKey: HotKey?
     var revealTimer: Timer?
     var popoverRevealTimer: Timer?
@@ -140,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.configured = true
             openSettings()
         }
+        updater.start()
     }
 
     // MARK: 隐私
@@ -443,6 +415,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cd.tag = 4
         m.addItem(.separator())
         m.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
+        if case .available = updater.status {
+            m.addItem(withTitle: "🆕 有新版本，立即更新…", action: #selector(showAvailableUpdate), keyEquivalent: "")
+        } else {
+            let u = m.addItem(withTitle: updater.status == .updating ? "正在更新…" : "检查更新…",
+                              action: updater.isBusy ? nil : #selector(checkForUpdates), keyEquivalent: "")
+            u.isEnabled = !updater.isBusy
+        }
         m.addItem(.separator())
         m.addItem(withTitle: "退出", action: #selector(quit), keyEquivalent: "q")
         m.items.forEach { if $0.action != nil { $0.target = self } }
@@ -474,15 +453,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleCompact() { store.compact.toggle() }
+    @objc func checkForUpdates() { updater.check(.menu) }
+    @objc func showAvailableUpdate() { updater.presentAvailable(allowSkip: false) }
 
     @objc func openSettings() {
         hideDropdown()
+        settingsState.launchAtLogin = SMAppService.mainApp.status == .enabled
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 720),
                              styleMask: [.titled, .closable, .miniaturizable],
                              backing: .buffered, defer: false)
             w.title = "工作进度 · 设置"
-            w.contentViewController = NSHostingController(rootView: SettingsView(store: store))
+            w.contentViewController = NSHostingController(rootView: SettingsView(store: store, ui: settingsState, updater: updater))
             w.isReleasedWhenClosed = false
             w.sharingType = store.hideFromCapture ? .none : .readOnly
             w.center()

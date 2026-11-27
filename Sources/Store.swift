@@ -37,6 +37,8 @@ final class SalaryStore: ObservableObject {
     @Published var autoPrivacyMirroring: Bool { didSet { d.set(autoPrivacyMirroring, forKey: "autoPrivacyMirroring") } }
     @Published var autoPrivacyExternal: Bool { didSet { d.set(autoPrivacyExternal, forKey: "autoPrivacyExternal") } }
     @Published var hideFromCapture: Bool { didSet { d.set(hideFromCapture, forKey: "hideFromCapture") } }
+    /// 每天自动检查一次 GitHub 上是否有新版本（默认关闭，关闭时不发任何网络请求）
+    @Published var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
 
     /// 每周固定提前下班：weekday(字符串) -> 下班分钟
     @Published var weekdayEndOverrides: [String: Int] { didSet { d.set(weekdayEndOverrides, forKey: "weekdayEndOverrides") } }
@@ -93,12 +95,14 @@ final class SalaryStore: ObservableObject {
             "autoPrivacyMirroring": true,
             "autoPrivacyExternal": false,
             "hideFromCapture": true,
+            "autoCheckUpdates": false,
         ])
         privacyMode = d.integer(forKey: "privacyMode")
         revealMode = d.integer(forKey: "revealMode")
         autoPrivacyMirroring = d.bool(forKey: "autoPrivacyMirroring")
         autoPrivacyExternal = d.bool(forKey: "autoPrivacyExternal")
         hideFromCapture = d.bool(forKey: "hideFromCapture")
+        autoCheckUpdates = d.bool(forKey: "autoCheckUpdates")
         monthlySalary = d.double(forKey: "monthlySalary")
         currency = d.string(forKey: "currency") ?? "¥"
         dayMode = d.integer(forKey: "dayMode")

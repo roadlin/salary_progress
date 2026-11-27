@@ -4,12 +4,15 @@
 
 默认**不在屏幕上显示任何金额**，只用进度、心跳圆点和倒计时让你感受到「每秒都在赚钱」。
 
+![桌面悬浮窗与菜单栏](docs/screenshots/overview.png)
+
 ## 功能亮点
 - ⏱ **按秒更新**：今日进度、本月进度、距下班倒计时
 - 🖥 **两种常驻方式**：桌面悬浮窗（完整 / 紧凑模式）+ 菜单栏迷你进度条，可以只保留其中一种
 - 🔒 **隐私优先**：百分比 / 模糊 / 完全隐藏三种隐私显示，投屏时自动隐藏金额，截图和录屏时不显示悬浮窗，⌃⌥H 老板键一键隐藏
 - 🎈 **提前下班**：可以设每周规则（如每周五 16:00），也可以指定某天几点下班
-- 🪶 **原生轻量**：Swift + SwiftUI 编写，同时支持 Apple 芯片和 Intel，不占程序坞，没有任何联网请求
+- 🔄 **检查更新**：可选每天自动检查 GitHub 上的新版本，一键拉取、编译并重启
+- 🪶 **原生轻量**：Swift + SwiftUI 编写，同时支持 Apple 芯片和 Intel，不占程序坞；除可选的检查更新外没有任何联网请求
 
 ## 安装
 
@@ -22,10 +25,16 @@ git clone https://github.com/roadlin/salary_progress.git && cd salary_progress &
 脚本会自动编译，把 App 安装到 `/Applications`，然后启动。首次启动会弹出设置窗口，填好月工资和上下班时间就能用。
 
 ### 更新
+推荐在 **设置 → 更新** 里打开「自动检查更新」（默认关闭），每天检查一次；也可以随时在菜单栏右键 →「检查更新…」。发现新版本后点「立即更新」，App 会在源码目录执行 `git pull`、重新编译安装并自动重启，大约 1 分钟。
+
+也可以手动更新：
 ```bash
 cd salary_progress && git pull && ./install.sh
 ```
 更新后之前的设置都会保留。
+
+> [!NOTE]
+> 一键更新依赖安装时的源码目录（编译时会记录路径），请不要删除或移动 clone 下来的 `salary_progress` 文件夹。如果更新失败，日志在 `~/Library/Logs/SalaryProgress-update.log`。在加入此功能之前安装的旧版本，需要先手动更新一次。
 
 ### 卸载
 ```bash
@@ -54,6 +63,9 @@ open build/SalaryProgress.app
 | 右键 | 打开菜单 |
 
 ### 菜单栏
+
+![菜单栏详情面板](docs/screenshots/menubar.png)
+
 | 操作 | 作用 |
 |---|---|
 | 左键 | 在图标下方展开详情面板（按住 ⌥ 临时查看金额） |
@@ -65,7 +77,15 @@ open build/SalaryProgress.app
 > [!TIP]
 > 最低调的用法：关掉桌面悬浮窗，菜单栏选「进度条 + 下班倒计时」。屏幕上完全没有金额，但进度条、每秒闪一下的小圆点和倒计时都在动。
 
+### 设置
+
+首次启动会自动打开设置窗口，之后可以在菜单栏右键 →「设置…」打开。月工资默认遮住，点击「显示 / 修改」才会出现。
+
+<img src="docs/screenshots/settings.png" width="460" alt="设置窗口">
+
 ## 隐私保护
+
+![四种隐私显示方式](docs/screenshots/privacy.png)
 
 | 显示方式 | 悬浮窗 | 菜单栏 |
 |---|---|---|
@@ -79,6 +99,7 @@ open build/SalaryProgress.app
 - **老板键 ⌃⌥H**：隐藏所有窗口，菜单栏只剩一个普通图标，再按一次恢复。
 - **设置页**：月工资默认显示为 `••••••`，点击才会出现，关闭设置窗口后自动重新遮住。
 - **数据只存在本机**：配置保存在本机的 UserDefaults（`com.private.salaryprogress`）里，不会上传到任何地方。
+- **联网仅限检查更新**：只有打开「自动检查更新」或手动点「检查更新」时，才会请求 GitHub API（`api.github.com`）比较版本，不会发送任何配置或工资数据。
 
 > [!WARNING]
 > 部分新版会议或录屏软件可能无视「截图和录屏不显示」这个设置，共享屏幕前建议先按一下 ⌃⌥H。模糊模式仍然能看出金额有几位数。
@@ -97,17 +118,23 @@ $$\text{每秒收入}=\frac{\text{月工资}\div\text{计薪天数}}{\text{当�
 ├── Sources/
 │   ├── main.swift          # 程序入口：悬浮窗、菜单栏、详情面板、菜单（AppKit）
 │   ├── Views.swift         # 悬浮窗、详情面板、设置界面（SwiftUI）
+│   ├── MenuBarIcon.swift   # 菜单栏迷你进度条图标
 │   ├── Calculator.swift    # 进度计算和格式化
 │   ├── Store.swift         # 配置读写和每秒计时器
-│   └── Privacy.swift       # 隐私模式、显示器检测、全局快捷键
+│   ├── Privacy.swift       # 隐私模式、显示器检测、全局快捷键
+│   └── Updater.swift       # 检查更新、一键更新
+├── scripts/
+│   ├── screenshots.sh      # 用演示数据重新生成 README 截图
+│   └── screenshots/main.swift
+├── docs/screenshots/       # README 截图
 ├── Info.plist
-├── build.sh                # 编译（同时支持 Apple 芯片和 Intel）
+├── build.sh                # 编译（同时支持 Apple 芯片和 Intel），并写入 git 版本号
 ├── install.sh              # 一键编译并安装
 ├── uninstall.sh            # 卸载并清除配置
 └── package.sh              # 打包成 zip
 ```
 
-不需要 Xcode 工程，只用 `swiftc` 编译。
+不需要 Xcode 工程，只用 `swiftc` 编译。改了界面后可以运行 `./scripts/screenshots.sh` 重新生成截图（使用固定的演示数据，不会读取你的真实配置）。
 
 ## 已知限制
 - 暂不支持法定节假日和调休，只按每周固定的工作日计算（可以用“指定日期”临时调整下班时间）

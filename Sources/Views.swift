@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import ServiceManagement
 
 // MARK: - 毛玻璃背景
@@ -30,6 +31,20 @@ struct VisualEffect: NSViewRepresentable {
         img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
         img.resizingMode = .stretch
         return img
+    }
+}
+
+/// 悬浮窗 / 面板背景：平时用系统毛玻璃；生成 README 截图时（离屏渲染拿不到桌面）换成纯色
+struct PanelBackground: View {
+    static var snapshotMode = false
+    var radius: CGFloat
+
+    var body: some View {
+        if Self.snapshotMode {
+            RoundedRectangle(cornerRadius: radius).fill(Color(white: 0.12).opacity(0.94))
+        } else {
+            VisualEffect(radius: radius)
+        }
     }
 }
 
@@ -129,7 +144,7 @@ struct FloatingView: View {
                 FullView(store: store, privacy: privacy, snap: snap, mode: mode, beat: ticker.now)
             }
         }
-        .background(VisualEffect(radius: store.compact ? 12 : 16))
+        .background(PanelBackground(radius: store.compact ? 12 : 16))
         .overlay(
             RoundedRectangle(cornerRadius: store.compact ? 12 : 16)
                 .strokeBorder(privacy.revealed && mode == .plain ? Color.orange.opacity(0.6) : Color.white.opacity(0.12),
@@ -282,7 +297,7 @@ struct PopoverView: View {
     var body: some View {
         let snap = Calculator.compute(store, now: ticker.now)
         FullView(store: store, privacy: privacy, snap: snap, mode: privacy.effectiveMode(store), beat: ticker.now)
-            .background(VisualEffect(radius: 12))
+            .background(PanelBackground(radius: 12))
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(privacy.revealed ? Color.orange.opacity(0.6) : Color.white.opacity(0.12), lineWidth: 1)
@@ -294,13 +309,19 @@ struct PopoverView: View {
 
 // MARK: - 设置
 
+/// 设置页临时 UI 状态（用 ObservableObject 代替 @State，兼容仅安装 Command Line Tools 的新版 macOS SDK，避免缺少 SwiftUIMacros 插件导致 swiftc 编译失败）
+final class SettingsState: ObservableObject {
+    @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @Published var launchError: String?
+    @Published var showSalary = false
+    @Published var newOverrideDate = Date()
+    @Published var newOverrideTime = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: Date()) ?? Date()
+}
+
 struct SettingsView: View {
     @ObservedObject var store: SalaryStore
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var launchError: String?
-    @State private var showSalary = false
-    @State private var newOverrideDate = Date()
-    @State private var newOverrideTime = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: Date()) ?? Date()
+    @ObservedObject var ui: SettingsState
+    @ObservedObject var updater: Updater
 
     private static let dayLabelFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -381,14 +402,14 @@ struct SettingsView: View {
             }
 
             Section("薪资") {
-                if showSalary {
+                if ui.showSalary {
                     TextField("月工资", value: $store.monthlySalary, format: .number)
                     TextField("货币符号", text: $store.currency)
                 } else {
                     LabeledContent("月工资") {
                         HStack {
                             Text("••••••").foregroundStyle(.secondary)
-                            Button("显示 / 修改") { showSalary = true }
+                            Button("显示 / 修改") { ui.showSalary = true }
                         }
                     }
                 }
@@ -459,13 +480,13 @@ struct SettingsView: View {
                     }
                 }
                 HStack {
-                    DatePicker("日期", selection: $newOverrideDate, in: Calendar.current.startOfDay(for: Date())...,
+                    DatePicker("日期", selection: $ui.newOverrideDate, in: Calendar.current.startOfDay(for: Date())...,
                                displayedComponents: .date)
-                    DatePicker("", selection: $newOverrideTime, displayedComponents: .hourAndMinute)
+                    DatePicker("", selection: $ui.newOverrideTime, displayedComponents: .hourAndMinute)
                         .labelsHidden()
                     Button("添加") {
-                        let c = Calendar.current.dateComponents([.hour, .minute], from: newOverrideTime)
-                        store.dateEndOverrides[SalaryStore.dayKey(newOverrideDate)] = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+                        let c = Calendar.current.dateComponents([.hour, .minute], from: ui.newOverrideTime)
+                        store.dateEndOverrides[SalaryStore.dayKey(ui.newOverrideDate)] = (c.hour ?? 0) * 60 + (c.minute ?? 0)
                     }
                 }
             } header: {
@@ -503,23 +524,46 @@ struct SettingsView: View {
                     Slider(value: $store.opacity, in: 0.3...1)
                     Text("\(Int(store.opacity * 100))%").monospacedDigit().frame(width: 40)
                 }
-                Toggle("开机自动启动", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
-                if let launchError { Text(launchError).foregroundStyle(.red).font(.caption) }
+                Toggle("开机自动启动", isOn: Binding(get: { ui.launchAtLogin }, set: setLaunchAtLogin))
+                if let launchError = ui.launchError { Text(launchError).foregroundStyle(.red).font(.caption) }
             }
 
-            if showSalary {
+            Section {
+                Toggle("自动检查更新（每天一次）", isOn: $store.autoCheckUpdates)
+                LabeledContent("当前版本", value: updater.versionText)
+                HStack {
+                    Text(updater.statusText)
+                        .font(.caption)
+                        .foregroundStyle(updaterStatusColor)
+                        .lineLimit(2)
+                    Spacer()
+                    if case .available = updater.status {
+                        Button(updater.canSelfUpdate ? "立即更新" : "打开 GitHub") { updater.performUpdate() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    Button("检查更新") { updater.check(.settings) }
+                        .disabled(updater.isBusy)
+                }
+            } header: {
+                Text("更新")
+            } footer: {
+                Text("检查更新只会请求 GitHub API 获取最新提交记录，不会上传任何数据；关闭自动检查后不会有任何联网请求。更新时在源码目录执行 git pull 并重新编译安装，设置会保留。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            if ui.showSalary {
                 Section("换算预览") {
                     LabeledContent("日薪", value: Fmt.money(snap.daily, store.currency, 2))
                     LabeledContent("时薪", value: Fmt.money(snap.hourly, store.currency, 2))
                     LabeledContent("每分钟", value: Fmt.money(snap.perSecond * 60, store.currency, 3))
                     LabeledContent("每秒", value: Fmt.money(snap.perSecond, store.currency, 4))
-                    Button("隐藏金额") { showSalary = false }
+                    Button("隐藏金额") { ui.showSalary = false }
                 }
             }
         }
         .formStyle(.grouped)
         .frame(width: 460, height: 720)
-        .onDisappear { showSalary = false }
+        .onDisappear { ui.showSalary = false }
     }
 
     private func weekdayBinding(_ wd: Int) -> Binding<Bool> {
@@ -546,13 +590,22 @@ struct SettingsView: View {
         )
     }
 
+    private var updaterStatusColor: Color {
+        switch updater.status {
+        case .available: return .orange
+        case .failed: return .red
+        case .upToDate: return .green
+        default: return .secondary
+        }
+    }
+
     private func setLaunchAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            launchError = nil
+            ui.launchError = nil
         } catch {
-            launchError = "设置失败：\(error.localizedDescription)（建议把 App 放到「应用程序」文件夹后再试）"
+            ui.launchError = "设置失败：\(error.localizedDescription)（建议把 App 放到「应用程序」文件夹后再试）"
         }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        ui.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
